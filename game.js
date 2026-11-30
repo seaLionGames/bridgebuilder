@@ -16,6 +16,8 @@ const CHALLENGE_DURATION_SECONDS = 30;
 const BUILDINGS_PER_STAGE = 5;
 const CHALLENGE_BASE_STICK_SPEED = 3;
 const CHALLENGE_SPEED_INCREMENT = 0.5;
+const HERO_START_X = 15;
+const HERO_CENTER_OFFSET = 10;
 
 let gameState = MENU;
 let gameMode = UNTIMED_MODE;
@@ -23,6 +25,9 @@ let gameMode = UNTIMED_MODE;
 // Canvas setup
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d'); 
+const heroSprite = new Image();
+heroSprite.addEventListener('error', () => console.error('Unable to load assets/character.png.'));
+heroSprite.src = 'assets/character.png';
 const scoreEntry = document.getElementById('scoreEntry');
 const scoreForm = document.getElementById('scoreForm');
 const playerNameInput = document.getElementById('playerName');
@@ -60,19 +65,20 @@ const BACK_BUTTON = { label: 'Back', x: 160, y: 310, width: 80, height: 40 };
 // 2. GAME VARIABLES
 // ==========================================
 let platforms = [
-  { x: 0, width: 60 },
-  { x: 120, width: 50 },
-  { x: 260, width: 40 }
+  { x: 0, width: 110 },
+  { x: 180, width: 100 },
+  { x: 330, width: 70 }
 ];
 
 let score = 0;
 let highScore = 0;
 let stickLength = 0;
 let stickAngle = 0;
+let stickPivotX = 0;
 let stickSpeed = 4; // Set by difficulty
-let heroX = platforms[0].x + platforms[0].width - 20; 
+let heroX = HERO_START_X;
 let heroY = 320;
-let heroSpeed = 4;
+let heroSpeed = 2.5;
 let heroFallVelocity = 0;
 let heroFallAngle = 0;
 let failureWalkTarget = 0;
@@ -115,8 +121,8 @@ highScore = ScoreStore.readTopScores(localStorage)[0]?.score ?? 0;
 function generateNextPlatform() {
   const minGap = 50;
   const maxGap = 130;
-  const minWidth = 30;
-  const maxWidth = 70;
+  const minWidth = 80;
+  const maxWidth = 130;
 
   const lastPlatform = platforms[platforms.length - 1];
   const distance = Math.random() * (maxGap - minGap) + minGap;
@@ -129,7 +135,7 @@ function generateNextPlatform() {
 }
 
 function checkLanding() {
-  const stickEnd = platforms[0].x + platforms[0].width + stickLength;
+  const stickEnd = stickPivotX + stickLength;
   const targetLeft = platforms[1].x;
   const targetRight = platforms[1].x + platforms[1].width;
 
@@ -146,12 +152,13 @@ function resetRun() {
   stickLength = 0;
   stickAngle = 0;
   platforms = [
-    { x: 0, width: 60 },
-    { x: 120, width: 50 },
-    { x: 260, width: 40 }
+    { x: 0, width: 110 },
+    { x: 180, width: 100 },
+    { x: 330, width: 70 }
   ];
-  heroX = platforms[0].width - 20;
+  heroX = HERO_START_X;
   heroY = 320;
+  stickPivotX = heroX + HERO_CENTER_OFFSET;
   heroFallVelocity = 0;
   heroFallAngle = 0;
   failureWalkTarget = 0;
@@ -179,6 +186,18 @@ function resetGame() {
   pendingScore = null;
   scoreEntry.hidden = true;
   gameState = MENU;
+}
+
+function drawHero() {
+  ctx.save();
+  ctx.translate(heroX + 10, heroY + 15);
+  if (gameState === HERO_FALLING && heroFallVelocity > 0) {
+    ctx.rotate(heroFallAngle);
+  }
+  if (heroSprite.complete && heroSprite.naturalWidth > 0) {
+    ctx.drawImage(heroSprite, -22, -16, 44, 32);
+  }
+  ctx.restore();
 }
 
 // ==========================================
@@ -252,23 +271,13 @@ function draw() {
   });
 
   // 3. Draw Hero
-  ctx.fillStyle = '#E74C3C';
-  if (gameState === HERO_FALLING && heroFallVelocity > 0) {
-    ctx.save();
-    ctx.translate(heroX + 10, heroY + 15);
-    ctx.rotate(heroFallAngle);
-    ctx.fillRect(-10, -15, 20, 30);
-    ctx.restore();
-  } else {
-    ctx.fillRect(heroX, heroY, 20, 30);
-  }
+  drawHero();
 
   // 4. Draw Rotating Stick
   if (stickLength > 0) {
     ctx.save();
-    const pivotX = platforms[0].x + platforms[0].width;
     const pivotY = 350;
-    ctx.translate(pivotX, pivotY);
+    ctx.translate(stickPivotX, pivotY);
     ctx.rotate(stickAngle);
 
     ctx.strokeStyle = '#222';
@@ -382,6 +391,7 @@ canvas.addEventListener('pointerdown', function(e) {
       }
     });
   } else if (gameState === WAITING) {
+    stickPivotX = heroX + HERO_CENTER_OFFSET;
     gameState = GROWING;
   } else if (gameState === GAME_OVER) {
     resetGame();
@@ -439,7 +449,16 @@ function update(currentTime) {
 
   stageMessageTimer = Math.max(0, stageMessageTimer - dt);
 
-  if (gameState === GROWING) {
+  if (gameState === WAITING) {
+    heroX += heroSpeed * timeScale;
+    const platformRight = platforms[0].x + platforms[0].width;
+    if (heroX + HERO_CENTER_OFFSET >= platformRight) {
+      heroX = platformRight - HERO_CENTER_OFFSET;
+      heroFallVelocity = 1;
+      heroFallAngle = 0;
+      gameState = HERO_FALLING;
+    }
+  } else if (gameState === GROWING) {
     stickLength += stickSpeed * timeScale;
   } else if (gameState === FALLING) {
     stickAngle += 0.08 * timeScale;
@@ -464,7 +483,7 @@ function update(currentTime) {
     }
   } else if (gameState === WALKING) {
     heroX += heroSpeed * timeScale;
-    const targetX = platforms[1].x + platforms[1].width - 20;
+    const targetX = platforms[1].x + HERO_START_X;
 
     if (heroX >= targetX) {
       score++;
@@ -486,7 +505,7 @@ function update(currentTime) {
       platforms.shift();
       generateNextPlatform();
 
-      heroX = platforms[0].width - 20;
+      heroX = HERO_START_X;
       stickLength = 0;
       stickAngle = 0;
       gameState = WAITING;
