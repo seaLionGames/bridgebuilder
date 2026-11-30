@@ -199,18 +199,20 @@ function draw() {
 // ==========================================
 // 5. EVENT LISTENERS
 // ==========================================
-window.addEventListener('mousedown', function(e) {
-  if (gameState === MENU) {
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+canvas.addEventListener('pointerdown', function(e) {
+  const rect = canvas.getBoundingClientRect();
+  const pointerX = (e.clientX - rect.left) * canvas.width / rect.width;
+  const pointerY = (e.clientY - rect.top) * canvas.height / rect.height;
 
+  canvas.setPointerCapture(e.pointerId);
+
+  if (gameState === MENU) {
     DIFFICULTY_BUTTONS.forEach(btn => {
       if (
-        mouseX >= btn.x &&
-        mouseX <= btn.x + btn.width &&
-        mouseY >= btn.y &&
-        mouseY <= btn.y + btn.height
+        pointerX >= btn.x &&
+        pointerX <= btn.x + btn.width &&
+        pointerY >= btn.y &&
+        pointerY <= btn.y + btn.height
       ) {
         stickSpeed = btn.speed;
         gameState = WAITING;
@@ -223,11 +225,14 @@ window.addEventListener('mousedown', function(e) {
   }
 });
 
-window.addEventListener('mouseup', function() {
+function stopGrowingStick() {
   if (gameState === GROWING) {
     gameState = FALLING;
   }
-});
+}
+
+window.addEventListener('pointerup', stopGrowingStick);
+window.addEventListener('pointercancel', stopGrowingStick);
 
 // ==========================================
 // 6. MAIN ANIMATION LOOP (DELTA TIME)

@@ -2,19 +2,33 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <title>Bridge Builder</title>
         <style>
+            * {
+                box-sizing: border-box;
+            }
             body {
                 margin: 0;
-                display: flex;
-                justify-content: center;
-                align-items: center;
+                display: grid;
+                place-items: center;
+                width: 100vw;
                 height: 100vh;
-                background-color: #f0f0f0;
+                width: 100dvw;
+                height: 100dvh;
+                overflow: hidden;
+                background-color: #87CEEB;
             }
             canvas {
+                display: block;
+                width: min(100vw, 80vh);
+                width: min(100vw, 80dvh);
+                height: auto;
+                aspect-ratio: 4 / 5;
                 background-color: #87CEEB; /* Sky blue */
-                border: 2px solid #333;
+                border: 0;
+                touch-action: none;
+                -webkit-tap-highlight-color: transparent;
             }
         </style>
     </head>    
