@@ -114,6 +114,9 @@ function endGame() {
     score,
     mode: gameMode === TIMED_CHALLENGE_MODE ? 'Timed Challenge' : 'Untimed Play'
   };
+  if (gameMode === TIMED_CHALLENGE_MODE) {
+    pendingScore.lastStage = challengeStage;
+  }
   playerNameInput.value = '';
   scoreSaveError.hidden = true;
   scoreEntry.hidden = false;

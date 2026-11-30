@@ -28,7 +28,13 @@
           entry.score > 0 &&
           VALID_MODES.has(entry.mode)
         )
-        .map(({ name, score, mode }) => ({ name, score, mode }))
+        .map(({ name, score, mode, lastStage }) => {
+          const entry = { name, score, mode };
+          if (mode === 'Timed Challenge' && Number.isInteger(lastStage) && lastStage > 0) {
+            entry.lastStage = lastStage;
+          }
+          return entry;
+        })
         .sort((a, b) => b.score - a.score)
         .slice(0, MAX_ENTRIES);
     } catch (error) {
@@ -53,16 +59,21 @@
       !Number.isInteger(entry.score) ||
       entry.score <= 0 ||
       !VALID_MODES.has(entry.mode) ||
+      (entry.mode === 'Timed Challenge' && (!Number.isInteger(entry.lastStage) || entry.lastStage < 1)) ||
       !scoreQualifies(entry.score, scores)
     ) {
       return false;
     }
 
-    scores.push({
+    const savedEntry = {
       name: entry.name.trim(),
       score: entry.score,
       mode: entry.mode
-    });
+    };
+    if (entry.mode === 'Timed Challenge') {
+      savedEntry.lastStage = entry.lastStage;
+    }
+    scores.push(savedEntry);
     scores.sort((a, b) => b.score - a.score);
 
     try {

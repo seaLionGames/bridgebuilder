@@ -22,13 +22,13 @@ test('reads valid scores in descending order and ignores malformed entries', () 
   const storage = createStorage(JSON.stringify([
     { name: 'Lower', score: 2, mode: 'Untimed Play' },
     { name: 'Invalid mode', score: 99, mode: 'Other' },
-    { name: 'Higher', score: 8, mode: 'Timed Challenge' },
+    { name: 'Higher', score: 8, mode: 'Timed Challenge', lastStage: 3 },
     { name: '   ', score: 20, mode: 'Untimed Play' },
     { name: 'Invalid score', score: '12', mode: 'Timed Challenge' }
   ]));
 
   assert.deepEqual(readTopScores(storage), [
-    { name: 'Higher', score: 8, mode: 'Timed Challenge' },
+    { name: 'Higher', score: 8, mode: 'Timed Challenge', lastStage: 3 },
     { name: 'Lower', score: 2, mode: 'Untimed Play' }
   ]);
 });
@@ -70,7 +70,8 @@ test('saves a named score and keeps the leaderboard sorted and capped', () => {
   assert.equal(saveTopScore({
     name: '  New Winner  ',
     score: 11,
-    mode: 'Timed Challenge'
+    mode: 'Timed Challenge',
+    lastStage: 4
   }, storage), true);
 
   const scores = readTopScores(storage);
@@ -78,7 +79,8 @@ test('saves a named score and keeps the leaderboard sorted and capped', () => {
   assert.deepEqual(scores[0], {
     name: 'New Winner',
     score: 11,
-    mode: 'Timed Challenge'
+    mode: 'Timed Challenge',
+    lastStage: 4
   });
   assert.equal(scores[9].score, 2);
 });
@@ -95,12 +97,51 @@ test('does not save a score that does not qualify or has an invalid name', () =>
   assert.equal(saveTopScore({
     name: 'New Player',
     score: 1,
-    mode: 'Timed Challenge'
+    mode: 'Timed Challenge',
+    lastStage: 1
   }, storage), false);
   assert.equal(saveTopScore({
     name: '   ',
     score: 20,
-    mode: 'Timed Challenge'
+    mode: 'Timed Challenge',
+    lastStage: 1
   }, storage), false);
   assert.equal(storage.getItem(STORAGE_KEY), before);
+});
+
+test('requires and records a last stage only for timed challenge scores', () => {
+  const storage = createStorage();
+
+  assert.equal(saveTopScore({
+    name: 'Missing Stage',
+    score: 4,
+    mode: 'Timed Challenge'
+  }, storage), false);
+  assert.equal(saveTopScore({
+    name: 'Timed Player',
+    score: 5,
+    mode: 'Timed Challenge',
+    lastStage: 3
+  }, storage), true);
+  assert.equal(saveTopScore({
+    name: 'Untimed Player',
+    score: 2,
+    mode: 'Untimed Play',
+    lastStage: 99
+  }, storage), true);
+
+  assert.deepEqual(readTopScores(storage), [
+    { name: 'Timed Player', score: 5, mode: 'Timed Challenge', lastStage: 3 },
+    { name: 'Untimed Player', score: 2, mode: 'Untimed Play' }
+  ]);
+});
+
+test('keeps older timed scores readable when they have no stage saved', () => {
+  const storage = createStorage(JSON.stringify([
+    { name: 'Legacy Player', score: 6, mode: 'Timed Challenge' }
+  ]));
+
+  assert.deepEqual(readTopScores(storage), [
+    { name: 'Legacy Player', score: 6, mode: 'Timed Challenge' }
+  ]);
 });

@@ -30,7 +30,11 @@
             }
             table {
                 width: 100%;
+                min-width: 460px;
                 border-collapse: collapse;
+            }
+            .table-wrap {
+                overflow-x: auto;
             }
             th,
             td {
@@ -41,7 +45,9 @@
             th:first-child,
             td:first-child,
             th:nth-child(3),
-            td:nth-child(3) {
+            td:nth-child(3),
+            th:nth-child(5),
+            td:nth-child(5) {
                 text-align: center;
             }
             .back-link {
@@ -69,17 +75,20 @@
         <main>
             <h1>Top Scores</h1>
             <p id="scoreStatus" aria-live="polite">Loading scores...</p>
-            <table id="scoreTable" hidden>
-                <thead>
-                    <tr>
-                        <th scope="col">Rank</th>
-                        <th scope="col">Name</th>
-                        <th scope="col">Score</th>
-                        <th scope="col">Mode</th>
-                    </tr>
-                </thead>
-                <tbody id="scoreRows"></tbody>
-            </table>
+            <div class="table-wrap">
+                <table id="scoreTable" hidden>
+                    <thead>
+                        <tr>
+                            <th scope="col">Rank</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Score</th>
+                            <th scope="col">Mode</th>
+                            <th scope="col">Last Stage</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scoreRows"></tbody>
+                </table>
+            </div>
             <a class="back-link" href="index.html">Back to Game</a>
         </main>
         <script src="score-store.js"></script>
@@ -96,7 +105,8 @@
                 } else {
                     topScores.forEach((entry, index) => {
                         const row = document.createElement('tr');
-                        [index + 1, entry.name, entry.score, entry.mode].forEach(value => {
+                        const lastStage = entry.mode === 'Timed Challenge' ? entry.lastStage ?? '-' : '-';
+                        [index + 1, entry.name, entry.score, entry.mode, lastStage].forEach(value => {
                             const cell = document.createElement('td');
                             cell.textContent = value;
                             row.appendChild(cell);
