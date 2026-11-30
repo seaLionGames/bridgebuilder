@@ -7,6 +7,7 @@ const GROWING = 2;
 const FALLING = 3;
 const WALKING = 4;
 const GAME_OVER = 5;
+const HERO_FALLING = 6;
 
 let gameState = MENU;
 
@@ -48,7 +49,11 @@ let stickLength = 0;
 let stickAngle = 0;
 let stickSpeed = 4; // Set by difficulty
 let heroX = platforms[0].x + platforms[0].width - 20; 
+let heroY = 320;
 let heroSpeed = 4;
+let heroFallVelocity = 0;
+let heroFallAngle = 0;
+let failureWalkTarget = 0;
 
 // Delta-time tracker to fix refresh rate / browser throttling lag
 let lastTime = 0;
@@ -85,7 +90,8 @@ function checkLanding() {
   if (stickEnd >= targetLeft && stickEnd <= targetRight) {
     gameState = WALKING;
   } else {
-    gameState = GAME_OVER;
+    failureWalkTarget = Math.min(canvas.width - 20, Math.max(heroX, stickEnd - 10));
+    gameState = HERO_FALLING;
   }
 }
 
@@ -99,6 +105,9 @@ function resetGame() {
     { x: 260, width: 40 }
   ];
   heroX = platforms[0].width - 20;
+  heroY = 320;
+  heroFallVelocity = 0;
+  heroFallAngle = 0;
   gameState = MENU;
 }
 
@@ -138,7 +147,15 @@ function draw() {
 
   // 3. Draw Hero
   ctx.fillStyle = '#E74C3C';
-  ctx.fillRect(heroX, 320, 20, 30);
+  if (gameState === HERO_FALLING && heroFallVelocity > 0) {
+    ctx.save();
+    ctx.translate(heroX + 10, heroY + 15);
+    ctx.rotate(heroFallAngle);
+    ctx.fillRect(-10, -15, 20, 30);
+    ctx.restore();
+  } else {
+    ctx.fillRect(heroX, heroY, 20, 30);
+  }
 
   // 4. Draw Rotating Stick
   if (stickLength > 0) {
@@ -232,6 +249,21 @@ function update(currentTime) {
     if (stickAngle >= Math.PI / 2) {
       stickAngle = Math.PI / 2;
       checkLanding();
+    }
+  } else if (gameState === HERO_FALLING) {
+    if (heroFallVelocity === 0) {
+      heroX = Math.min(failureWalkTarget, heroX + heroSpeed * timeScale);
+      if (heroX >= failureWalkTarget) {
+        heroFallVelocity = 1;
+      }
+    } else {
+      heroY += heroFallVelocity * timeScale;
+      heroFallVelocity += 0.5 * timeScale;
+      heroFallAngle += 0.08 * timeScale;
+
+      if (heroY > canvas.height) {
+        gameState = GAME_OVER;
+      }
     }
   } else if (gameState === WALKING) {
     heroX += heroSpeed * timeScale;
