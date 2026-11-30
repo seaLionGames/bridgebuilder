@@ -9,6 +9,8 @@ const WALKING = 4;
 const GAME_OVER = 5;
 const HERO_FALLING = 6;
 const DIFFICULTY_SELECT = 7;
+const COUNTDOWN = 8;
+const COUNTDOWN_DURATION_SECONDS = 4;
 
 const UNTIMED_MODE = 0;
 const TIMED_CHALLENGE_MODE = 1;
@@ -36,6 +38,7 @@ const scoreEntry = document.getElementById('scoreEntry');
 const scoreForm = document.getElementById('scoreForm');
 const playerNameInput = document.getElementById('playerName');
 const scoreSaveError = document.getElementById('scoreSaveError');
+const skipScoreButton = document.getElementById('skipScore');
 let pendingScore = null;
 let spacebarStartedBridge = false;
 
@@ -64,6 +67,7 @@ const MODE_BUTTONS = [
 ];
 
 const SCORES_BUTTON = { label: 'Top Scores', x: 140, y: 370, width: 120, height: 40 };
+const HOW_TO_PLAY_BUTTON = { label: 'How to Play', x: 140, y: 425, width: 120, height: 40 };
 const BACK_BUTTON = { label: 'Back', x: 160, y: 310, width: 80, height: 40 };
 
 // ==========================================
@@ -93,6 +97,7 @@ let challengeStage = 1;
 let challengeCrossings = 0;
 let challengeTimeRemaining = CHALLENGE_DURATION_SECONDS;
 let stageMessageTimer = 0;
+let countdownTimeRemaining = 0;
 let starsEarned = 0; // Placeholder for future stage rewards.
 
 // Delta-time tracker to fix refresh rate / browser throttling lag
@@ -196,6 +201,11 @@ function finishScroll() {
   gameState = WAITING;
 }
 
+function startCountdown() {
+  countdownTimeRemaining = COUNTDOWN_DURATION_SECONDS;
+  gameState = COUNTDOWN;
+}
+
 function startChallenge() {
   resetRun();
   gameMode = TIMED_CHALLENGE_MODE;
@@ -205,7 +215,7 @@ function startChallenge() {
   stageMessageTimer = 0;
   starsEarned = 0;
   stickSpeed = CHALLENGE_BASE_STICK_SPEED;
-  gameState = WAITING;
+  startCountdown();
 }
 
 function resetGame() {
@@ -264,6 +274,15 @@ function draw() {
       SCORES_BUTTON.label,
       SCORES_BUTTON.x + SCORES_BUTTON.width / 2,
       SCORES_BUTTON.y + 25
+    );
+
+    ctx.fillStyle = '#3498db';
+    ctx.fillRect(HOW_TO_PLAY_BUTTON.x, HOW_TO_PLAY_BUTTON.y, HOW_TO_PLAY_BUTTON.width, HOW_TO_PLAY_BUTTON.height);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(
+      HOW_TO_PLAY_BUTTON.label,
+      HOW_TO_PLAY_BUTTON.x + HOW_TO_PLAY_BUTTON.width / 2,
+      HOW_TO_PLAY_BUTTON.y + 25
     );
 
     ctx.textAlign = 'left';
@@ -343,6 +362,19 @@ function draw() {
     }
   }
 
+  if (gameState === COUNTDOWN) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 72px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const countdownNumber = Math.ceil(countdownTimeRemaining - 1);
+    ctx.fillText(countdownNumber > 0 ? String(countdownNumber) : 'GO!', canvas.width / 2, canvas.height / 2);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
   // 6. Draw Game Over Overlay
   if (gameState === GAME_OVER) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
@@ -381,6 +413,16 @@ canvas.addEventListener('pointerdown', function(e) {
   canvas.setPointerCapture(e.pointerId);
 
   if (gameState === MENU) {
+    if (
+      pointerX >= HOW_TO_PLAY_BUTTON.x &&
+      pointerX <= HOW_TO_PLAY_BUTTON.x + HOW_TO_PLAY_BUTTON.width &&
+      pointerY >= HOW_TO_PLAY_BUTTON.y &&
+      pointerY <= HOW_TO_PLAY_BUTTON.y + HOW_TO_PLAY_BUTTON.height
+    ) {
+      window.location.href = 'how-to-play.html';
+      return;
+    }
+
     if (
       pointerX >= SCORES_BUTTON.x &&
       pointerX <= SCORES_BUTTON.x + SCORES_BUTTON.width &&
@@ -427,7 +469,7 @@ canvas.addEventListener('pointerdown', function(e) {
         stickSpeed = btn.speed;
         resetRun();
         gameMode = UNTIMED_MODE;
-        gameState = WAITING;
+        startCountdown();
       }
     });
   } else if (gameState === WAITING) {
@@ -493,6 +535,11 @@ scoreForm.addEventListener('submit', function(e) {
   scoreEntry.hidden = true;
 });
 
+skipScoreButton.addEventListener('click', function() {
+  pendingScore = null;
+  scoreEntry.hidden = true;
+});
+
 // ==========================================
 // 6. MAIN ANIMATION LOOP (DELTA TIME)
 // ==========================================
@@ -506,7 +553,7 @@ function update(currentTime) {
   // Normalize speed against 60 FPS standard reference
   const timeScale = dt > 0.1 ? 1 : dt * 60;
 
-  if (gameMode === TIMED_CHALLENGE_MODE && gameState !== MENU && gameState !== DIFFICULTY_SELECT && gameState !== GAME_OVER) {
+  if (gameMode === TIMED_CHALLENGE_MODE && gameState !== MENU && gameState !== DIFFICULTY_SELECT && gameState !== COUNTDOWN && gameState !== GAME_OVER) {
     challengeTimeRemaining = Math.max(0, challengeTimeRemaining - dt);
     if (challengeTimeRemaining === 0) {
       endGame();
@@ -515,7 +562,12 @@ function update(currentTime) {
 
   stageMessageTimer = Math.max(0, stageMessageTimer - dt);
 
-  if (gameState === WAITING) {
+  if (gameState === COUNTDOWN) {
+    countdownTimeRemaining = Math.max(0, countdownTimeRemaining - dt);
+    if (countdownTimeRemaining === 0) {
+      gameState = WAITING;
+    }
+  } else if (gameState === WAITING) {
     heroX += blockRunSpeed * timeScale;
     followHero(dt);
     const platformRight = platforms[0].x + platforms[0].width;

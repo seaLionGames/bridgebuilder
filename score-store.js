@@ -85,5 +85,15 @@
     }
   }
 
-  return { readTopScores, scoreQualifies, saveTopScore };
+  function clearTopScores(storage) {
+    try {
+      storage.removeItem(STORAGE_KEY);
+      return true;
+    } catch (error) {
+      console.error('Unable to clear saved scores.', error);
+      return false;
+    }
+  }
+
+  return { readTopScores, scoreQualifies, saveTopScore, clearTopScores };
 });

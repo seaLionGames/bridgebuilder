@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { readTopScores, saveTopScore, scoreQualifies } = require('../score-store.js');
+const { readTopScores, saveTopScore, scoreQualifies, clearTopScores } = require('../score-store.js');
 
 const STORAGE_KEY = 'bridgebuilder.topScores.v1';
 
@@ -14,6 +14,9 @@ function createStorage(initialValue = null) {
     },
     setItem(key, value) {
       values.set(key, String(value));
+    },
+    removeItem(key) {
+      values.delete(key);
     }
   };
 }
@@ -144,4 +147,15 @@ test('keeps older timed scores readable when they have no stage saved', () => {
   assert.deepEqual(readTopScores(storage), [
     { name: 'Legacy Player', score: 6, mode: 'Timed Challenge' }
   ]);
+});
+
+test('clears saved scores without removing other browser storage values', () => {
+  const storage = createStorage(JSON.stringify([
+    { name: 'Player', score: 6, mode: 'Untimed Play' }
+  ]));
+  storage.setItem('another.preference', 'kept');
+
+  assert.equal(clearTopScores(storage), true);
+  assert.deepEqual(readTopScores(storage), []);
+  assert.equal(storage.getItem('another.preference'), 'kept');
 });

@@ -59,6 +59,22 @@
                 color: #fff;
                 text-decoration: none;
             }
+            .clear-button {
+                display: inline-block;
+                margin: 20px 0 0 8px;
+                padding: 10px 16px;
+                border: 0;
+                border-radius: 6px;
+                background: #c0392b;
+                color: #fff;
+                font: inherit;
+                cursor: pointer;
+            }
+            .clear-button:focus-visible,
+            .back-link:focus-visible {
+                outline: 3px solid #1d5d87;
+                outline-offset: 3px;
+            }
             @media (max-width: 420px) {
                 main {
                     padding: 18px 12px;
@@ -90,12 +106,14 @@
                 </table>
             </div>
             <a class="back-link" href="index.html">Back to Game</a>
+            <button id="clearScoresButton" class="clear-button" type="button">Clear Top Scores</button>
         </main>
         <script src="score-store.js"></script>
         <script>
             const scoreStatus = document.getElementById('scoreStatus');
             const scoreTable = document.getElementById('scoreTable');
             const scoreRows = document.getElementById('scoreRows');
+            const clearScoresButton = document.getElementById('clearScoresButton');
 
             try {
                 const topScores = ScoreStore.readTopScores(localStorage);
@@ -120,6 +138,19 @@
                 console.error('Unable to load saved scores.', error);
                 scoreStatus.textContent = 'Scores could not be loaded from this browser.';
             }
+
+            clearScoresButton.addEventListener('click', function() {
+                if (!window.confirm('Clear all saved top scores? This cannot be undone.')) return;
+
+                if (!ScoreStore.clearTopScores(localStorage)) {
+                    scoreStatus.textContent = 'Scores could not be cleared from this browser.';
+                    return;
+                }
+
+                scoreRows.replaceChildren();
+                scoreTable.hidden = true;
+                scoreStatus.textContent = 'Top scores cleared.';
+            });
         </script>
     </body>
 </html>

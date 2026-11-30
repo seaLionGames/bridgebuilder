@@ -29,6 +29,9 @@
                 border: 0;
                 touch-action: none;
                 -webkit-tap-highlight-color: transparent;
+                -webkit-touch-callout: none;
+                -webkit-user-select: none;
+                user-select: none;
             }
             .score-entry {
                 position: fixed;
@@ -89,6 +92,7 @@
                 <label for="playerName">Name</label>
                 <input id="playerName" name="playerName" type="text" maxlength="20" autocomplete="nickname" required>
                 <button type="submit">Save Score</button>
+                <button id="skipScore" type="button">Skip</button>
                 <p id="scoreSaveError" role="alert" hidden>Could not save your score. Check your browser storage settings and try again.</p>
             </form>
         </div>
