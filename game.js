@@ -35,6 +35,7 @@ const scoreForm = document.getElementById('scoreForm');
 const playerNameInput = document.getElementById('playerName');
 const scoreSaveError = document.getElementById('scoreSaveError');
 let pendingScore = null;
+let spacebarStartedBridge = false;
 
 // Platform color palette (Moved to global scope to prevent garbage collection lag)
 const PLATFORM_COLORS = [
@@ -338,6 +339,14 @@ function draw() {
 // ==========================================
 // 5. EVENT LISTENERS
 // ==========================================
+function startGrowingStick() {
+  if (gameState !== WAITING) return false;
+
+  stickPivotX = heroX + HERO_CENTER_OFFSET;
+  gameState = GROWING;
+  return true;
+}
+
 canvas.addEventListener('pointerdown', function(e) {
   const rect = canvas.getBoundingClientRect();
   const pointerX = (e.clientX - rect.left) * canvas.width / rect.width;
@@ -396,11 +405,33 @@ canvas.addEventListener('pointerdown', function(e) {
       }
     });
   } else if (gameState === WAITING) {
-    stickPivotX = heroX + HERO_CENTER_OFFSET;
-    gameState = GROWING;
+    startGrowingStick();
   } else if (gameState === GAME_OVER) {
     resetGame();
   }
+});
+
+window.addEventListener('keydown', function(e) {
+  if (e.code !== 'Space') return;
+  if (e.target?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
+
+  e.preventDefault();
+  if (e.repeat) return;
+
+  if (gameState === GAME_OVER) {
+    resetGame();
+    return;
+  }
+
+  spacebarStartedBridge = startGrowingStick();
+});
+
+window.addEventListener('keyup', function(e) {
+  if (e.code !== 'Space' || !spacebarStartedBridge) return;
+
+  e.preventDefault();
+  spacebarStartedBridge = false;
+  stopGrowingStick();
 });
 
 function stopGrowingStick() {
@@ -411,6 +442,10 @@ function stopGrowingStick() {
 
 window.addEventListener('pointerup', stopGrowingStick);
 window.addEventListener('pointercancel', stopGrowingStick);
+window.addEventListener('blur', function() {
+  spacebarStartedBridge = false;
+  stopGrowingStick();
+});
 
 scoreForm.addEventListener('submit', function(e) {
   e.preventDefault();
