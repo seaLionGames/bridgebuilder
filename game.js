@@ -8,12 +8,26 @@ const FALLING = 3;
 const WALKING = 4;
 const GAME_OVER = 5;
 const HERO_FALLING = 6;
+const DIFFICULTY_SELECT = 7;
+
+const UNTIMED_MODE = 0;
+const TIMED_CHALLENGE_MODE = 1;
+const CHALLENGE_DURATION_SECONDS = 30;
+const BUILDINGS_PER_STAGE = 5;
+const CHALLENGE_BASE_STICK_SPEED = 3;
+const CHALLENGE_SPEED_INCREMENT = 0.5;
 
 let gameState = MENU;
+let gameMode = UNTIMED_MODE;
 
 // Canvas setup
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d'); 
+const scoreEntry = document.getElementById('scoreEntry');
+const scoreForm = document.getElementById('scoreForm');
+const playerNameInput = document.getElementById('playerName');
+const scoreSaveError = document.getElementById('scoreSaveError');
+let pendingScore = null;
 
 // Platform color palette (Moved to global scope to prevent garbage collection lag)
 const PLATFORM_COLORS = [
@@ -33,6 +47,14 @@ const DIFFICULTY_BUTTONS = [
   { label: 'Normal', x: 160, y: 220, width: 80, height: 40, speed: 4 },
   { label: 'Hard',   x: 260, y: 220, width: 80, height: 40, speed: 8 }
 ];
+
+const MODE_BUTTONS = [
+  { label: 'Timed Challenge', x: 80, y: 220, width: 240, height: 50, mode: TIMED_CHALLENGE_MODE },
+  { label: 'Untimed Play', x: 80, y: 290, width: 240, height: 50, mode: UNTIMED_MODE }
+];
+
+const SCORES_BUTTON = { label: 'Top Scores', x: 140, y: 370, width: 120, height: 40 };
+const BACK_BUTTON = { label: 'Back', x: 160, y: 310, width: 80, height: 40 };
 
 // ==========================================
 // 2. GAME VARIABLES
@@ -54,6 +76,11 @@ let heroSpeed = 4;
 let heroFallVelocity = 0;
 let heroFallAngle = 0;
 let failureWalkTarget = 0;
+let challengeStage = 1;
+let challengeCrossings = 0;
+let challengeTimeRemaining = CHALLENGE_DURATION_SECONDS;
+let stageMessageTimer = 0;
+let starsEarned = 0; // Placeholder for future stage rewards.
 
 // Delta-time tracker to fix refresh rate / browser throttling lag
 let lastTime = 0;
@@ -65,6 +92,25 @@ function getPlatformColor(currentScore) {
   const index = Math.floor(currentScore / 5);
   return PLATFORM_COLORS[index % PLATFORM_COLORS.length];
 }
+
+function endGame() {
+  if (gameState === GAME_OVER) return;
+  gameState = GAME_OVER;
+
+  const scores = ScoreStore.readTopScores(localStorage);
+  if (!ScoreStore.scoreQualifies(score, scores)) return;
+
+  pendingScore = {
+    score,
+    mode: gameMode === TIMED_CHALLENGE_MODE ? 'Timed Challenge' : 'Untimed Play'
+  };
+  playerNameInput.value = '';
+  scoreSaveError.hidden = true;
+  scoreEntry.hidden = false;
+  playerNameInput.focus();
+}
+
+highScore = ScoreStore.readTopScores(localStorage)[0]?.score ?? 0;
 
 function generateNextPlatform() {
   const minGap = 50;
@@ -95,7 +141,7 @@ function checkLanding() {
   }
 }
 
-function resetGame() {
+function resetRun() {
   score = 0;
   stickLength = 0;
   stickAngle = 0;
@@ -108,6 +154,30 @@ function resetGame() {
   heroY = 320;
   heroFallVelocity = 0;
   heroFallAngle = 0;
+  failureWalkTarget = 0;
+}
+
+function startChallenge() {
+  resetRun();
+  gameMode = TIMED_CHALLENGE_MODE;
+  challengeStage = 1;
+  challengeCrossings = 0;
+  challengeTimeRemaining = CHALLENGE_DURATION_SECONDS;
+  stageMessageTimer = 0;
+  starsEarned = 0;
+  stickSpeed = CHALLENGE_BASE_STICK_SPEED;
+  gameState = WAITING;
+}
+
+function resetGame() {
+  resetRun();
+  gameMode = UNTIMED_MODE;
+  challengeStage = 1;
+  challengeCrossings = 0;
+  challengeTimeRemaining = CHALLENGE_DURATION_SECONDS;
+  stageMessageTimer = 0;
+  pendingScore = null;
+  scoreEntry.hidden = true;
   gameState = MENU;
 }
 
@@ -117,14 +187,45 @@ function resetGame() {
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // 1. Draw Menu Screen
+  // 1. Draw Mode Selection
   if (gameState === MENU) {
     ctx.fillStyle = '#333';
     ctx.font = '28px serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Bridge Builder', canvas.width / 2, 100);  
+    ctx.fillText('Bridge Builder', canvas.width / 2, 100);
+    ctx.font = '16px sans-serif';
+    ctx.fillText('Cross 5 buildings in 30 seconds per stage', canvas.width / 2, 170);
+
+    MODE_BUTTONS.forEach(btn => {
+      ctx.fillStyle = '#3498db';
+      ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+
+      ctx.fillStyle = '#fff';
+      ctx.font = '18px sans-serif';
+      ctx.fillText(btn.label, btn.x + btn.width / 2, btn.y + btn.height / 2 + 6);
+    });
+
+    ctx.fillStyle = '#3498db';
+    ctx.fillRect(SCORES_BUTTON.x, SCORES_BUTTON.y, SCORES_BUTTON.width, SCORES_BUTTON.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(
+      SCORES_BUTTON.label,
+      SCORES_BUTTON.x + SCORES_BUTTON.width / 2,
+      SCORES_BUTTON.y + 25
+    );
+
+    ctx.textAlign = 'left';
+    return;
+  }
+
+  if (gameState === DIFFICULTY_SELECT) {
+    ctx.fillStyle = '#333';
+    ctx.font = '28px serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Untimed Play', canvas.width / 2, 120);
     ctx.font = '20px sans-serif';
-    ctx.fillText('Select Difficulty', canvas.width / 2, 160);
+    ctx.fillText('Select Difficulty', canvas.width / 2, 170);
 
     DIFFICULTY_BUTTONS.forEach(btn => {
       ctx.fillStyle = '#3498db';
@@ -135,6 +236,11 @@ function draw() {
       ctx.fillText(btn.label, btn.x + btn.width / 2, btn.y + 25);
     });
 
+    ctx.fillStyle = '#3498db';
+    ctx.fillRect(BACK_BUTTON.x, BACK_BUTTON.y, BACK_BUTTON.width, BACK_BUTTON.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(BACK_BUTTON.label, BACK_BUTTON.x + BACK_BUTTON.width / 2, BACK_BUTTON.y + 25);
     ctx.textAlign = 'left';
     return;
   }
@@ -181,6 +287,21 @@ function draw() {
   ctx.fillText(`Score: ${score}`, 20, 40);
   ctx.fillText(`High Score: ${highScore}`, 20, 70);
 
+  if (gameMode === TIMED_CHALLENGE_MODE) {
+    ctx.fillText(`Stage: ${challengeStage}`, 20, 105);
+    ctx.fillText(`Buildings: ${challengeCrossings}/${BUILDINGS_PER_STAGE}`, 20, 135);
+    ctx.fillStyle = challengeTimeRemaining <= 10 ? '#e74c3c' : '#fff';
+    ctx.fillText(`Time: ${Math.ceil(challengeTimeRemaining)}s`, 20, 165);
+
+    if (stageMessageTimer > 0) {
+      ctx.fillStyle = '#fff';
+      ctx.font = '28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Stage ${challengeStage}!`, canvas.width / 2, 220);
+      ctx.textAlign = 'left';
+    }
+  }
+
   // 6. Draw Game Over Overlay
   if (gameState === GAME_OVER) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
@@ -189,9 +310,13 @@ function draw() {
     ctx.fillStyle = '#fff';
     ctx.font = '28px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Game Over!', canvas.width / 2, 220);
+    ctx.fillText(
+      gameMode === TIMED_CHALLENGE_MODE && challengeTimeRemaining <= 0 ? "Time's Up!" : 'Game Over!',
+      canvas.width / 2,
+      220
+    );
     ctx.font = '16px sans-serif';
-    ctx.fillText('Click to Try Again', canvas.width / 2, 260);
+    ctx.fillText('Click to Return to Menu', canvas.width / 2, 260);
     ctx.textAlign = 'left';
   }
 }
@@ -207,6 +332,42 @@ canvas.addEventListener('pointerdown', function(e) {
   canvas.setPointerCapture(e.pointerId);
 
   if (gameState === MENU) {
+    if (
+      pointerX >= SCORES_BUTTON.x &&
+      pointerX <= SCORES_BUTTON.x + SCORES_BUTTON.width &&
+      pointerY >= SCORES_BUTTON.y &&
+      pointerY <= SCORES_BUTTON.y + SCORES_BUTTON.height
+    ) {
+      window.location.href = 'scores.html';
+      return;
+    }
+
+    MODE_BUTTONS.forEach(btn => {
+      if (
+        pointerX >= btn.x &&
+        pointerX <= btn.x + btn.width &&
+        pointerY >= btn.y &&
+        pointerY <= btn.y + btn.height
+      ) {
+        if (btn.mode === TIMED_CHALLENGE_MODE) {
+          startChallenge();
+        } else {
+          gameMode = UNTIMED_MODE;
+          gameState = DIFFICULTY_SELECT;
+        }
+      }
+    });
+  } else if (gameState === DIFFICULTY_SELECT) {
+    if (
+      pointerX >= BACK_BUTTON.x &&
+      pointerX <= BACK_BUTTON.x + BACK_BUTTON.width &&
+      pointerY >= BACK_BUTTON.y &&
+      pointerY <= BACK_BUTTON.y + BACK_BUTTON.height
+    ) {
+      gameState = MENU;
+      return;
+    }
+
     DIFFICULTY_BUTTONS.forEach(btn => {
       if (
         pointerX >= btn.x &&
@@ -215,6 +376,8 @@ canvas.addEventListener('pointerdown', function(e) {
         pointerY <= btn.y + btn.height
       ) {
         stickSpeed = btn.speed;
+        resetRun();
+        gameMode = UNTIMED_MODE;
         gameState = WAITING;
       }
     });
@@ -234,6 +397,26 @@ function stopGrowingStick() {
 window.addEventListener('pointerup', stopGrowingStick);
 window.addEventListener('pointercancel', stopGrowingStick);
 
+scoreForm.addEventListener('submit', function(e) {
+  e.preventDefault();
+  if (!pendingScore) return;
+
+  const name = playerNameInput.value.trim();
+  if (!name) {
+    playerNameInput.focus();
+    return;
+  }
+
+  if (!ScoreStore.saveTopScore({ ...pendingScore, name }, localStorage)) {
+    scoreSaveError.hidden = false;
+    return;
+  }
+
+  highScore = Math.max(highScore, pendingScore.score);
+  pendingScore = null;
+  scoreEntry.hidden = true;
+});
+
 // ==========================================
 // 6. MAIN ANIMATION LOOP (DELTA TIME)
 // ==========================================
@@ -246,6 +429,15 @@ function update(currentTime) {
 
   // Normalize speed against 60 FPS standard reference
   const timeScale = dt > 0.1 ? 1 : dt * 60;
+
+  if (gameMode === TIMED_CHALLENGE_MODE && gameState !== MENU && gameState !== DIFFICULTY_SELECT && gameState !== GAME_OVER) {
+    challengeTimeRemaining = Math.max(0, challengeTimeRemaining - dt);
+    if (challengeTimeRemaining === 0) {
+      endGame();
+    }
+  }
+
+  stageMessageTimer = Math.max(0, stageMessageTimer - dt);
 
   if (gameState === GROWING) {
     stickLength += stickSpeed * timeScale;
@@ -267,7 +459,7 @@ function update(currentTime) {
       heroFallAngle += 0.08 * timeScale;
 
       if (heroY > canvas.height) {
-        gameState = GAME_OVER;
+        endGame();
       }
     }
   } else if (gameState === WALKING) {
@@ -276,6 +468,16 @@ function update(currentTime) {
 
     if (heroX >= targetX) {
       score++;
+      if (gameMode === TIMED_CHALLENGE_MODE) {
+        challengeCrossings++;
+        if (challengeCrossings === BUILDINGS_PER_STAGE) {
+          challengeStage++;
+          challengeCrossings = 0;
+          challengeTimeRemaining = CHALLENGE_DURATION_SECONDS;
+          stickSpeed = CHALLENGE_BASE_STICK_SPEED + (challengeStage - 1) * CHALLENGE_SPEED_INCREMENT;
+          stageMessageTimer = 1.5;
+        }
+      }
 
       // Shift platforms left
       const shiftDistance = platforms[1].x;
