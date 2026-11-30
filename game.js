@@ -18,6 +18,8 @@ const CHALLENGE_BASE_STICK_SPEED = 3;
 const CHALLENGE_SPEED_INCREMENT = 0.5;
 const HERO_START_X = 15;
 const HERO_CENTER_OFFSET = 10;
+const BASE_HERO_SPEED = 2.5;
+const CHALLENGE_BLOCK_SPEED_INCREMENT = 0.4;
 
 let gameState = MENU;
 let gameMode = UNTIMED_MODE;
@@ -78,7 +80,8 @@ let stickPivotX = 0;
 let stickSpeed = 4; // Set by difficulty
 let heroX = HERO_START_X;
 let heroY = 320;
-let heroSpeed = 2.5;
+let heroSpeed = BASE_HERO_SPEED;
+let blockRunSpeed = BASE_HERO_SPEED;
 let heroFallVelocity = 0;
 let heroFallAngle = 0;
 let failureWalkTarget = 0;
@@ -158,6 +161,8 @@ function resetRun() {
   ];
   heroX = HERO_START_X;
   heroY = 320;
+  heroSpeed = BASE_HERO_SPEED;
+  blockRunSpeed = BASE_HERO_SPEED;
   stickPivotX = heroX + HERO_CENTER_OFFSET;
   heroFallVelocity = 0;
   heroFallAngle = 0;
@@ -450,7 +455,7 @@ function update(currentTime) {
   stageMessageTimer = Math.max(0, stageMessageTimer - dt);
 
   if (gameState === WAITING) {
-    heroX += heroSpeed * timeScale;
+    heroX += blockRunSpeed * timeScale;
     const platformRight = platforms[0].x + platforms[0].width;
     if (heroX + HERO_CENTER_OFFSET >= platformRight) {
       heroX = platformRight - HERO_CENTER_OFFSET;
@@ -494,6 +499,7 @@ function update(currentTime) {
           challengeCrossings = 0;
           challengeTimeRemaining = CHALLENGE_DURATION_SECONDS;
           stickSpeed = CHALLENGE_BASE_STICK_SPEED + (challengeStage - 1) * CHALLENGE_SPEED_INCREMENT;
+          blockRunSpeed = BASE_HERO_SPEED + (challengeStage - 1) * CHALLENGE_BLOCK_SPEED_INCREMENT;
           stageMessageTimer = 1.5;
         }
       }
