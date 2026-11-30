@@ -18,8 +18,10 @@ const CHALLENGE_BASE_STICK_SPEED = 3;
 const CHALLENGE_SPEED_INCREMENT = 0.5;
 const HERO_START_X = 15;
 const HERO_CENTER_OFFSET = 10;
+const HERO_SCREEN_ANCHOR_X = 100;
 const BASE_HERO_SPEED = 2.5;
 const CHALLENGE_BLOCK_SPEED_INCREMENT = 0.4;
+const CAMERA_FOLLOW_RATE = 15;
 
 let gameState = MENU;
 let gameMode = UNTIMED_MODE;
@@ -86,6 +88,7 @@ let blockRunSpeed = BASE_HERO_SPEED;
 let heroFallVelocity = 0;
 let heroFallAngle = 0;
 let failureWalkTarget = 0;
+let cameraX = HERO_START_X - HERO_SCREEN_ANCHOR_X;
 let challengeStage = 1;
 let challengeCrossings = 0;
 let challengeTimeRemaining = CHALLENGE_DURATION_SECONDS;
@@ -149,9 +152,15 @@ function checkLanding() {
   if (stickEnd >= targetLeft && stickEnd <= targetRight) {
     gameState = WALKING;
   } else {
-    failureWalkTarget = Math.min(canvas.width - 20, Math.max(heroX, stickEnd - 10));
+    failureWalkTarget = Math.min(cameraX + canvas.width - 20, Math.max(heroX, stickEnd - 10));
     gameState = HERO_FALLING;
   }
+}
+
+function followHero(dt) {
+  const targetCameraX = heroX - HERO_SCREEN_ANCHOR_X;
+  const followAmount = 1 - Math.exp(-CAMERA_FOLLOW_RATE * dt);
+  cameraX += (targetCameraX - cameraX) * followAmount;
 }
 
 function resetRun() {
@@ -171,6 +180,20 @@ function resetRun() {
   heroFallVelocity = 0;
   heroFallAngle = 0;
   failureWalkTarget = 0;
+  cameraX = HERO_START_X - HERO_SCREEN_ANCHOR_X;
+}
+
+function finishScroll() {
+  const shiftDistance = platforms[1].x;
+  platforms.forEach(platform => platform.x -= shiftDistance);
+  platforms.shift();
+  generateNextPlatform();
+
+  heroX -= shiftDistance;
+  cameraX -= shiftDistance;
+  stickLength = 0;
+  stickAngle = 0;
+  gameState = WAITING;
 }
 
 function startChallenge() {
@@ -199,7 +222,7 @@ function resetGame() {
 
 function drawHero() {
   ctx.save();
-  ctx.translate(heroX + 10, heroY + 15);
+  ctx.translate(heroX - cameraX + 10, heroY + 15);
   if (gameState === HERO_FALLING && heroFallVelocity > 0) {
     ctx.rotate(heroFallAngle);
   }
@@ -276,7 +299,7 @@ function draw() {
   // 2. Draw Platforms
   platforms.forEach((p, index) => {
     ctx.fillStyle = getPlatformColor(score + index);
-    ctx.fillRect(p.x, 350, p.width, 150);
+    ctx.fillRect(p.x - cameraX, 350, p.width, 150);
   });
 
   // 3. Draw Hero
@@ -286,7 +309,7 @@ function draw() {
   if (stickLength > 0) {
     ctx.save();
     const pivotY = 350;
-    ctx.translate(stickPivotX, pivotY);
+    ctx.translate(stickPivotX - cameraX, pivotY);
     ctx.rotate(stickAngle);
 
     ctx.strokeStyle = '#222';
@@ -494,6 +517,7 @@ function update(currentTime) {
 
   if (gameState === WAITING) {
     heroX += blockRunSpeed * timeScale;
+    followHero(dt);
     const platformRight = platforms[0].x + platforms[0].width;
     if (heroX + HERO_CENTER_OFFSET >= platformRight) {
       heroX = platformRight - HERO_CENTER_OFFSET;
@@ -512,6 +536,7 @@ function update(currentTime) {
   } else if (gameState === HERO_FALLING) {
     if (heroFallVelocity === 0) {
       heroX = Math.min(failureWalkTarget, heroX + heroSpeed * timeScale);
+      followHero(dt);
       if (heroX >= failureWalkTarget) {
         heroFallVelocity = 1;
       }
@@ -529,6 +554,11 @@ function update(currentTime) {
     const targetX = platforms[1].x + HERO_START_X;
 
     if (heroX >= targetX) {
+      heroX = targetX;
+    }
+    followHero(dt);
+
+    if (heroX >= targetX) {
       score++;
       if (gameMode === TIMED_CHALLENGE_MODE) {
         challengeCrossings++;
@@ -542,17 +572,7 @@ function update(currentTime) {
         }
       }
 
-      // Shift platforms left
-      const shiftDistance = platforms[1].x;
-      platforms.forEach(p => p.x -= shiftDistance);
-
-      platforms.shift();
-      generateNextPlatform();
-
-      heroX = HERO_START_X;
-      stickLength = 0;
-      stickAngle = 0;
-      gameState = WAITING;
+      finishScroll();
     }
   }
 
